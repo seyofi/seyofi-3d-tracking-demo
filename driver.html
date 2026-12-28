@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تطبيق المندوب · بث الموقع</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Cairo,system-ui;background:#101218;color:#fff;display:flex;flex-direction:column;min-height:100vh;padding:24px;box-sizing:border-box;gap:14px}
+h1{font-size:22px;margin:0}p{margin:0;color:#b9bbc4;font-size:14px}
+button{border:0;border-radius:16px;font:700 18px Cairo;padding:16px}
+#go{background:#ffc800;color:#18181c}#done{background:#2a2d36;color:#fff}
+.card{background:#1a1d25;border-radius:16px;padding:14px;font-size:15px;line-height:1.8}
+b{color:#ffc800}
+</style>
+</head>
+<body>
+<h1>بث موقع المندوب</h1>
+<p>افتح الصفحة دي في جوال المندوب، واضغط ابدأ. الموقع بيتبث للعميل لحد ما تضغط «تم التسليم».</p>
+<div class="card">الطلب: <b id="oid">—</b><br>الحالة: <span id="st">لم يبدأ</span><br>نقاط مرسلة: <b id="n">0</b> · دقة: <span id="acc">—</span></div>
+<button id="go">ابدأ البث</button>
+<button id="done">تم التسليم</button>
+<p>يبقى الجوال مفتوح على الصفحة أثناء التوصيل. الموقع ما بيتحفظ في أي قاعدة بيانات، بيتبث للعميل بس أثناء التوصيل.</p>
+<script src="config.js"></script>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0';
+const P = new URLSearchParams(location.search), id = P.get('trip');
+document.getElementById('oid').textContent = id || 'غير موجود';
+const st = t => document.getElementById('st').textContent = t;
+let n = 0, last = 0, recent = [], watch = null, lock = null, ready = false, delivered = false;
+const sb = createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
+const ch = sb.channel('trip-' + id, { config: { broadcast: { self: false } } });
+const send = (event, payload) => ready && ch.send({ type: 'broadcast', event, payload });
+ch.on('broadcast', { event: 'hello' }, () => send('recent', { recent, status: delivered ? 'delivered' : 'moving' }))
+  .subscribe(s => { ready = s === 'SUBSCRIBED'; if (ready) { st(watch == null ? 'متصل، اضغط ابدأ البث' : 'يبث مباشرة'); send('recent', { recent }); } else if (s !== 'CLOSED') st('بنعيد الاتصال…'); });
+document.getElementById('go').onclick = async () => {
+  if (!id) return st('الرابط ناقص');
+  try { lock = await navigator.wakeLock?.request('screen'); } catch (e) {}
+  watch = navigator.geolocation.watchPosition(p => {
+    const c = p.coords; document.getElementById('acc').textContent = Math.round(c.accuracy) + ' م';
+    if (c.accuracy > 80) return; // ignore very poor fixes
+    const fix = { t: p.timestamp, lat: +c.latitude.toFixed(6), lng: +c.longitude.toFixed(6), acc: Math.round(c.accuracy), heading: c.heading, speed: c.speed };
+    recent.push(fix); if (recent.length > 40) recent.shift();
+    if (Date.now() - last > 1500) { last = Date.now(); send('pos', { ...fix, recent: recent.slice(-5) }); n++; document.getElementById('n').textContent = n; st(ready ? 'يبث مباشرة' : 'بنعيد الاتصال…'); }
+  }, e => st('لازم تسمح بالموقع: ' + e.message), { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  st('بانتظار أول موقع…');
+};
+document.getElementById('done').onclick = () => {
+  if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; delivered = true;
+  send('status', { status: 'delivered' }); recent = []; st('تم التسليم، وقف البث'); lock?.release?.();
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>تتبع مباشر 3D</title>
+<link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0e0f14;font-family:Cairo,system-ui,sans-serif;color:#18181c;overflow:hidden}
+#map{position:absolute;inset:0}
+#fx{position:absolute;inset:0;pointer-events:none}
+.top{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 40px;background:linear-gradient(#0a0c14cc,#0000);color:#fff;text-align:center;pointer-events:none}
+.top h1{font-size:19px;font-weight:700}
+.seg{display:inline-flex;margin-top:8px;background:#14141acc;border-radius:30px;padding:4px;pointer-events:auto}
+.seg button{border:0;background:none;color:#e9e9ee;font:600 14px Cairo;padding:6px 16px;border-radius:24px}
+.seg button.on{background:#ffc800;color:#18181c;font-weight:700}
+.chips{position:absolute;top:calc(env(safe-area-inset-top) + 104px);left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.chip{background:#14141acc;color:#fff;font:600 13px Cairo;padding:5px 12px;border-radius:20px;display:flex;align-items:center;gap:6px}
+.chip.live{background:#dc1e28e6}.chip.demo{background:#ffc800;color:#18181c}
+.dot{width:9px;height:9px;border-radius:50%;background:#fff}
+.chip.live .dot{animation:p 1.2s infinite}@keyframes p{50%{opacity:.25}}
+.eta{position:absolute;left:12px;bottom:212px;background:#14141ad9;color:#fff;border-radius:18px;padding:8px 16px;text-align:right}
+.eta small{display:block;font-size:12px;color:#cfd0d6}.eta b{font-size:24px;color:#ffc800}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:26px 26px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom) + 14px);box-shadow:0 -8px 30px #0006}
+.handle{width:46px;height:5px;border-radius:3px;background:#d4d5da;margin:0 auto 8px}
+.sheet h2{font-size:20px}.sheet p{font-size:13px;color:#777a82}
+.steps{display:flex;justify-content:space-between;margin:12px 4px 8px;position:relative}
+.steps:before{content:"";position:absolute;top:8px;right:8%;left:8%;height:4px;background:#e4e6ea}
+.st{position:relative;text-align:center;font-size:12px;color:#8a8c94;width:25%}
+.st i{display:block;width:16px;height:16px;border-radius:50%;background:#e4e6ea;margin:0 auto 4px;border:3px solid #fff}
+.st.done i{background:#ffc800}.st.now{color:#18181c;font-weight:700}.st.now i{transform:scale(1.3)}
+.note{background:#fff7d6;border-radius:14px;padding:8px 12px;font-size:12px;color:#6e5a1e;margin-top:6px}
+#q{position:absolute;bottom:212px;right:12px;background:#14141acc;color:#fff;border:0;font:600 12px Cairo;padding:6px 12px;border-radius:16px}
+.done-card{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0009;color:#fff;font-size:24px;font-weight:700;text-align:center}
+.err{position:absolute;top:45%;left:10%;right:10%;background:#fff;border-radius:16px;padding:16px;text-align:center;display:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<canvas id="fx"></canvas>
+<div class="top"><h1 id="title">طلبك في الطريق</h1>
+<div class="seg"><button id="b3d" class="on">مشاهدة مباشرة 3D</button><button id="b2d">الخريطة</button></div></div>
+<div class="chips"><span class="chip" id="mode"><span class="dot"></span><span id="modeT">مباشر</span></span><span class="chip" id="dist">منزلك · —</span></div>
+<div class="eta"><small>يصل خلال</small><b id="eta">—</b></div>
+<button id="q">الجودة: تلقائي</button>
+<div class="sheet"><div class="handle"></div>
+<h2 id="h2">المندوب في الطريق إليك</h2><p id="sub">الموقع يتحدّث لحظياً من جوال المندوب</p>
+<div class="steps"><div class="st done"><i></i>تم الطلب</div><div class="st done"><i></i>التحضير</div><div class="st done now" id="s3"><i></i>في الطريق</div><div class="st" id="s4"><i></i>التوصيل</div></div>
+<div class="note">الموقع يظهر أثناء التوصيل فقط، ويختفي عند الاستلام</div></div>
+<div class="done-card" id="done">تم التوصيل ✓<br><span style="font-size:15px;font-weight:400">انتهت مشاهدة الرحلة</span></div>
+<div class="err" id="err"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.121.0';
+const P = new URLSearchParams(location.search);
+const ORDER = P.get('trip') || P.get('order'), DEMO = !ORDER || P.get('demo') === '1';
+const SPEEDUP = Math.max(1, Math.min(10, +P.get('x') || (DEMO ? 3 : 1)));
+
+// ---------- geo helpers ----------
+const R = 6371008.8, rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+function dist(a, b) { const dLat = rad(b[1] - a[1]), dLng = rad(b[0] - a[0]); const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(s)); }
+function brg(a, b) { const y = Math.sin(rad(b[0] - a[0])) * Math.cos(rad(b[1])); const x = Math.cos(rad(a[1])) * Math.sin(rad(b[1])) - Math.sin(rad(a[1])) * Math.cos(rad(b[1])) * Math.cos(rad(b[0] - a[0])); return (deg(Math.atan2(y, x)) + 360) % 360; }
+function dest(p, b, d) { const dr = d / R, br = rad(b), la = rad(p[1]), lo = rad(p[0]); const la2 = Math.asin(Math.sin(la) * Math.cos(dr) + Math.cos(la) * Math.sin(dr) * Math.cos(br)); const lo2 = lo + Math.atan2(Math.sin(br) * Math.sin(dr) * Math.cos(la), Math.cos(dr) - Math.sin(la) * Math.sin(la2)); return [deg(lo2), deg(la2)]; }
+const angLerp = (a, b, t) => { let d = ((b - a + 540) % 360) - 180; return (a + d * t + 360) % 360; };
+
+// ---------- route model (snapping to the planned route) ----------
+class Route {
+  constructor(c) { this.c = c; this.cum = [0]; for (let i = 1; i < c.length; i++) this.cum.push(this.cum[i - 1] + dist(c[i - 1], c[i])); this.len = this.cum[this.cum.length - 1]; }
+  snap(p) { // distance along route of the nearest point (local equirectangular projection)
+    let best = { d: 1e12, s: 0 }; const k = Math.cos(rad(p[1]));
+    for (let i = 1; i < this.c.length; i++) {
+      const a = this.c[i - 1], b = this.c[i]; const ax = (a[0] - p[0]) * k, ay = a[1] - p[1], bx = (b[0] - p[0]) * k, by = b[1] - p[1];
+      const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; let t = L ? -(ax * dx + ay * dy) / L : 0; t = Math.max(0, Math.min(1, t));
+      const qx = ax + t * dx, qy = ay + t * dy, dd = qx * qx + qy * qy; if (dd < best.d) best = { d: dd, s: this.cum[i - 1] + t * (this.cum[i] - this.cum[i - 1]) };
+    } best.m = Math.sqrt(best.d) * 111320; return best;
+  }
+  at(s) { s = Math.max(0, Math.min(this.len, s)); let i = 1; while (i < this.cum.length - 1 && this.cum[i] < s) i++; const a = this.c[i - 1], b = this.c[i]; const seg = this.cum[i] - this.cum[i - 1] || 1, t = (s - this.cum[i - 1]) / seg; return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], b: brg(a, b) }; }
+}
+
+// ---------- feed: live (Supabase Realtime) or demo (recorded route + realistic GPS noise) ----------
+const samples = []; let route = null, destPt = null, vehicle = 'motorcycle', delivered = false, lastMsg = 0;
+function addSample(s) { if (samples.length && s.t <= samples[samples.length - 1].t) return; samples.push(s); if (samples.length > 400) samples.shift(); lastMsg = performance.now(); }
+const clock = () => DEMO ? demoT : Date.now();
+let demoT = 0;
+
+async function startDemo() {
+  const r = await (await fetch('demo-route.json')).json(); route = new Route(r.coordinates); destPt = r.coordinates[r.coordinates.length - 1];
+  // speed profile: urban 25-45 km/h with one red-light stop; GPS every 3 s, ±6 m noise, 5% dropouts
+  let s = 0, t = 0, v = 9; const plan = []; const stopAt = route.len * 0.42; let stopped = 0;
+  while (s < route.len) { if (!stopped && s > stopAt) { for (let k = 0; k < 6; k++) { t += 3; plan.push({ t, s }); } stopped = 1; } v = Math.max(6, Math.min(12.5, v + (Math.random() - .5) * 2)); s += v * 3; t += 3; plan.push({ t, s: Math.min(s, route.len) }); }
+  const t0 = Date.now(); demoT = t0; let i = 0;
+  setInterval(() => { demoT += 100 * SPEEDUP; }, 100);
+  (function tick() {
+    while (i < plan.length && t0 + plan[i].t * 1000 <= demoT) { const q = route.at(plan[i].s); if (Math.random() > .05) { const n = dest(q.p, Math.random() * 360, Math.abs(gauss()) * 6); addSample({ t: t0 + plan[i].t * 1000, lng: n[0], lat: n[1], acc: 6 }); } i++; }
+    if (i >= plan.length && !delivered && demoT > t0 + (plan[plan.length - 1].t + 10) * 1000) finish(); else setTimeout(tick, 200);
+  })();
+}
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+function startLive() { // live feed over Supabase Realtime broadcast: one channel per trip, nothing stored
+  const sb = createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
+  const ch = sb.channel('trip-' + ORDER, { config: { broadcast: { self: false } } });
+  const take = m => { (m.recent || []).forEach(addSample); if (m.lat != null) addSample(m); if (m.status === 'delivered') finish(); };
+  ch.on('broadcast', { event: 'pos' }, ({ payload }) => take(payload))
+    .on('broadcast', { event: 'recent' }, ({ payload }) => take(payload))
+    .on('broadcast', { event: 'status' }, ({ payload }) => take(payload))
+    .subscribe(st => { if (st === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'hello', payload: {} });
+      if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') document.getElementById('modeT').textContent = 'بنعيد الاتصال…'; });
+  // the customer's own location (if allowed) becomes the destination for distance and ETA
+  navigator.geolocation?.getCurrentPosition(p => { destPt = [p.coords.longitude, p.coords.latitude]; addDest(); }, () => {}, { enableHighAccuracy: false, timeout: 15000 });
+}
+function showErr(t) { const e = document.getElementById('err'); e.textContent = t; e.style.display = 'block'; }
+function finish() { delivered = true; document.getElementById('done').style.display = 'flex'; document.getElementById('s4').classList.add('done', 'now'); document.getElementById('s3').classList.remove('now'); document.getElementById('h2').textContent = 'تم التوصيل'; document.getElementById('mode').style.display = 'none'; }
+
+// ---------- smoothing: play the feed a few seconds behind, interpolate along the road ----------
+let cur = null, curB = 0, curSpeed = 0, lastS = 0;
+function estimate() {
+  if (samples.length < 1) return null;
+  const gap = samples.length > 2 ? (samples[samples.length - 1].t - samples[0].t) / (samples.length - 1) : 3000;
+  const delay = Math.min(25000, Math.max(4000, gap * 2.2)); const rt = clock() - delay;
+  let a = samples[0], b = samples[samples.length - 1];
+  for (let i = 1; i < samples.length; i++) if (samples[i].t >= rt) { a = samples[i - 1]; b = samples[i]; break; }
+  let t = b.t === a.t ? 1 : (rt - a.t) / (b.t - a.t); t = Math.max(0, Math.min(1.25, t)); // small extrapolation, then hold
+  if (route) { const sa = route.snap([a.lng, a.lat]), sb = route.snap([b.lng, b.lat]); let s = sa.s + (sb.s - sa.s) * t;
+    if (s < lastS && lastS - s < 40) s = lastS; // never roll backwards because of GPS noise
+    lastS = s; const q = route.at(s); const ahead = route.at(s + 8); return { p: q.p, b: brg(q.p, ahead.p), v: Math.abs(sb.s - sa.s) / Math.max(1, (b.t - a.t) / 1000), remain: route.len - s };
+  }
+  const p = [a.lng + (b.lng - a.lng) * t, a.lat + (b.lat - a.lat) * t];
+  const d = dist([a.lng, a.lat], [b.lng, b.lat]); return { p, b: d > 2 ? brg([a.lng, a.lat], [b.lng, b.lat]) : null, v: d / Math.max(1, (b.t - a.t) / 1000), remain: destPt ? dist(p, destPt) : null };
+}
+
+// ---------- quality tiers (passes that a phone can afford) ----------
+const tiers = ['lite', 'standard', 'cinematic']; const names = { auto: 'تلقائي', lite: 'خفيف', standard: 'عادي', cinematic: 'سينمائي' };
+let tierPick = P.get('quality') || 'auto', tier = 'standard';
+function autoTier() { const c = navigator.hardwareConcurrency || 4, m = navigator.deviceMemory || 4; return c >= 8 && m >= 6 ? 'cinematic' : c >= 4 ? 'standard' : 'lite'; }
+async function applyTier() { tier = tierPick === 'auto' ? autoTier() : tierPick;
+  try { const b = await navigator.getBattery?.(); if (b && !b.charging && b.level < .2) tier = 'lite'; } catch (e) {}
+  document.getElementById('q').textContent = 'الجودة: ' + names[tierPick] + (tierPick === 'auto' ? ' (' + names[tier] + ')' : '');
+  if (map.isStyleLoaded() && map.getLayer('building-3d')) map.setLayoutProperty('building-3d', 'visibility', tier === 'lite' ? 'none' : 'visible');
+  map.setPixelRatio?.(tier === 'cinematic' ? Math.min(2, devicePixelRatio) : tier === 'standard' ? Math.min(1.5, devicePixelRatio) : 1);
+}
+document.getElementById('q').onclick = () => { const order = ['auto', ...tiers]; tierPick = order[(order.indexOf(tierPick) + 1) % order.length]; applyTier(); };
+
+// light follows the real time of day in Jeddah (UTC+3) unless ?light= is given
+function lightPreset() { const o = P.get('light'); if (o) return o; const h = (new Date().getUTCHours() + 3) % 24; return h >= 5 && h < 7 ? 'dawn' : h >= 7 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'dusk' : 'night'; }
+
+// ---------- map: free real maps (OpenFreeMap tiles from OpenStreetMap, MapLibre GL, no key, no billing) ----------
+const LOOK = {
+  dawn:  { sky: '#f3b58a', horizon: '#ffd9b0', fog: '#f6cfae', light: '#ffd2a8', li: .45, bld: '#d9c3ad' },
+  day:   { sky: '#7fb6ff', horizon: '#dbe9ff', fog: '#e9f1ff', light: '#ffffff', li: .35, bld: '#e2dccf' },
+  dusk:  { sky: '#3b3f7a', horizon: '#ff9a52', fog: '#f2a36b', light: '#ffb26b', li: .55, bld: '#c9a789' },
+  night: { sky: '#05070f', horizon: '#1c2340', fog: '#141a30', light: '#8fa6ff', li: .25, bld: '#3a3f52' } };
+const look = LOOK[lightPreset()] || LOOK.day;
+const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [39.1532, 21.5524], zoom: 18.6, pitch: 76, bearing: 70,
+  maxZoom: 21, maxPitch: 82, canvasContextAttributes: { antialias: true }, attributionControl: { compact: true } });
+map.on('style.load', () => {
+  try { map.setSky({ 'sky-color': look.sky, 'horizon-color': look.horizon, 'fog-color': look.fog, 'sky-horizon-blend': .6, 'horizon-fog-blend': .7, 'fog-ground-blend': .35 }); } catch (e) {}
+  map.setLight({ anchor: 'map', position: [1.4, 250, 55], color: look.light, intensity: look.li });
+  if (map.getLayer('building-3d')) { map.setPaintProperty('building-3d', 'fill-extrusion-color', look.bld); map.setPaintProperty('building-3d', 'fill-extrusion-opacity', .96); }
+  if (lightPreset() === 'night' && map.getLayer('background')) map.setPaintProperty('background', 'background-color', '#1b1f2b');
+  map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'route-glow', type: 'line', source: 'route', paint: { 'line-color': '#ffb300', 'line-width': 16, 'line-blur': 10, 'line-opacity': .55 }, layout: { 'line-cap': 'round' } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#ffc800', 'line-width': 6 }, layout: { 'line-cap': 'round' } });
+  map.addLayer(riderLayer); map._routeSet = false; applyTier();
+});
+map.on('error', e => console.warn('map', e && e.error && e.error.message));
+
+// ---------- rider model (three.js custom layer): PBR materials, emissive lights, rig (lean + spinning wheels) ----------
+const riderLayer = { id: 'rider', type: 'custom', renderingMode: '3d',
+  onAdd(m, gl) {
+    this.cam = new THREE.Camera(); this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight(0xfff1dd, 0x3a3026, 1.6)); const sun = new THREE.DirectionalLight(0xffc89a, 2.2); sun.position.set(-3, 6, -8); this.scene.add(sun);
+    const M = (c, r = .5, mt = 0, e) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt, emissive: e || 0x000000, emissiveIntensity: e ? 3 : 0 });
+    const g = new THREE.Group(); this.root = g; const body = new THREE.Group(); this.body = body; g.add(body);
+    const add = (geo, mat, x, y, z, rx = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.x = rx; body.add(o); return o; };
+    const rub = M(0x111111, .8), chrome = M(0xdddddd, .15, 1), bike = M(0x18181c, .3, .2), jacket = M(0x1d2230, .7), helmet = M(0xf2f2f2, .2), box = M(0xffc400, .4);
+    this.wheels = [add(new THREE.TorusGeometry(.28, .07, 12, 28), rub, 0, .33, .62), add(new THREE.TorusGeometry(.28, .07, 12, 28), rub, 0, .33, -.72)]; this.wheels.forEach(w => w.rotation.y = Math.PI / 2);
+    add(new THREE.BoxGeometry(.34, .34, 1.25), bike, 0, .62, 0); add(new THREE.BoxGeometry(.3, .1, .7), rub, 0, .84, .22);
+    add(new THREE.CylinderGeometry(.05, .05, .8, 10), chrome, .2, .42, .5, Math.PI / 2); add(new THREE.CylinderGeometry(.03, .03, .75, 8), chrome, 0, 1.12, -.55).rotation.z = Math.PI / 2;
+    add(new THREE.BoxGeometry(.46, .62, .32), jacket, 0, 1.28, .05).rotation.x = .3; add(new THREE.SphereGeometry(.17, 20, 14), helmet, 0, 1.75, -.06);
+    add(new THREE.BoxGeometry(.72, .62, .62), box, 0, 1.33, .62); add(new THREE.BoxGeometry(.74, .05, .64), M(0xe0a800, .35), 0, 1.66, .62);
+    add(new THREE.BoxGeometry(.73, .06, .02), M(0xffffff, .2, 0, 0x888888), 0, 1.3, .935);
+    this.tail = add(new THREE.BoxGeometry(.24, .08, .04), M(0x330000, .3, 0, 0xff1a0a), 0, .74, 1.1);
+    add(new THREE.BoxGeometry(.18, .1, .04), M(0x333333, .3, 0, 0xfff2d0), 0, .9, -.95);
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(.9, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .35 })); shadow.rotation.x = -Math.PI / 2; shadow.scale.set(.6, 1.4, 1); shadow.position.y = .02; g.add(shadow);
+    this.r = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true }); this.r.autoClear = false;
+    this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.outputColorSpace = THREE.SRGBColorSpace;
+  },
+  render(gl, args) {
+    if (!cur) return; const matrix = args && args.defaultProjectionData ? args.defaultProjectionData.mainMatrix : args; const mc = maplibregl.MercatorCoordinate.fromLngLat(cur, 0), s = mc.meterInMercatorCoordinateUnits() * 2.2; // game-style 2.2x scale so the rider reads on a phone
+    const l = new THREE.Matrix4().makeTranslation(mc.x, mc.y, mc.z).scale(new THREE.Vector3(s, -s, s)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationY(rad(-curB)));
+    this.cam.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(l);
+    const spin = curSpeed * 0.06; this.wheels.forEach(w => w.rotation.x -= spin); this.body.rotation.z = Math.max(-.25, Math.min(.25, turnRate * .02));
+    this.tail.material.emissiveIntensity = curSpeed < 1 ? 6 : 3;
+    this.r.resetState(); this.r.render(this.scene, this.cam);
+  } };
+
+// ---------- chase camera + HUD + speed streaks (cheap motion-blur pass) ----------
+let turnRate = 0, view3d = true, lastFrame = performance.now();
+const fx = document.getElementById('fx'), fc = fx.getContext('2d'); const fit = () => { fx.width = innerWidth * devicePixelRatio; fx.height = innerHeight * devicePixelRatio; }; fit(); addEventListener('resize', fit);
+const streaks = Array.from({ length: 40 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), l: Math.random() }));
+function drawFx(v) { fc.clearRect(0, 0, fx.width, fx.height); if (!view3d || tier === 'lite' || v < 4) return; const k = Math.min(1, (v - 4) / 10) * (tier === 'cinematic' ? .5 : .28);
+  const cx = fx.width / 2, cy = fx.height * .42, R0 = Math.hypot(cx, cy); fc.lineCap = 'round';
+  for (const s of streaks) { s.r += .02 + v * .002; if (s.r > 1) { s.r = .55 + Math.random() * .1; s.a = Math.random() * Math.PI * 2; } const r1 = R0 * s.r, r2 = r1 + R0 * .12 * (.5 + s.l);
+    fc.strokeStyle = `rgba(255,236,210,${k * (s.r - .5)})`; fc.lineWidth = 2 * devicePixelRatio; fc.beginPath(); fc.moveTo(cx + Math.cos(s.a) * r1, cy + Math.sin(s.a) * r1); fc.lineTo(cx + Math.cos(s.a) * r2, cy + Math.sin(s.a) * r2); fc.stroke(); } }
+
+function frame(now) {
+  const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now; const e = estimate();
+  if (e) { if (!cur) { cur = e.p; curB = e.b ?? curB; }
+    const k = 1 - Math.exp(-dt * 6); cur = [cur[0] + (e.p[0] - cur[0]) * k, cur[1] + (e.p[1] - cur[1]) * k];
+    if (e.b != null) { const nb = angLerp(curB, e.b, 1 - Math.exp(-dt * 3)); turnRate = (((nb - curB + 540) % 360) - 180) / Math.max(dt, 1e-3); curB = nb; }
+    curSpeed += ((e.v || 0) - curSpeed) * k;
+    if (view3d) map.jumpTo({ center: dest(cur, curB, 16), bearing: curB, pitch: tier === 'lite' ? 68 : 76, zoom: 19.2 }); // chase camera: low and behind the rider, looking down the road
+    if (e.remain != null) { document.getElementById('dist').textContent = 'منزلك · ' + (e.remain >= 1000 ? (e.remain / 1000).toFixed(1) + ' كم' : Math.round(e.remain) + ' م'); const mins = Math.max(1, Math.round(e.remain / 8.5 / 60 / (DEMO ? SPEEDUP : 1))); document.getElementById('eta').textContent = mins + (mins <= 10 && mins >= 3 ? ' دقائق' : ' دقيقة'); }
+    map.triggerRepaint();
+  }
+  if (map.getSource('route') && route && !map._routeSet) { map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: route.c } }); map._routeSet = true; addDest(); }
+  if (!DEMO) { const stale = performance.now() - lastMsg > 30000 && samples.length; document.getElementById('modeT').textContent = stale ? 'بانتظار إشارة المندوب' : 'مباشر'; }
+  drawFx(curSpeed); requestAnimationFrame(frame);
+}
+function addDest() { if (!destPt) return; const el = document.createElement('div'); el.style.cssText = 'width:30px;height:30px;border-radius:50%;background:#ffc800;border:5px solid #fff;box-shadow:0 0 20px #ffc800'; new maplibregl.Marker({ element: el }).setLngLat(destPt).addTo(map); }
+
+document.getElementById('b3d').onclick = () => { view3d = true; b3d.classList.add('on'); b2d.classList.remove('on'); };
+document.getElementById('b2d').onclick = () => { view3d = false; b2d.classList.add('on'); b3d.classList.remove('on'); if (cur) map.flyTo({ center: cur, zoom: 15, pitch: 0, bearing: 0 }); };
+const modeEl = document.getElementById('mode'); if (DEMO) { modeEl.classList.add('demo'); document.getElementById('modeT').textContent = 'عرض تجريبي ×' + SPEEDUP; document.getElementById('sub').textContent = 'رحلة مسجلة في شوارع جدة مع تشويش GPS حقيقي'; } else modeEl.classList.add('live');
+DEMO ? startDemo() : startLive(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
