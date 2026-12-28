@@ -32,8 +32,16 @@ try { skey = kk && await crypto.subtle.importKey('pkcs8', b64u.dec(kk), { name: 
 const sign = async m => b64u.enc(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, skey, new TextEncoder().encode(m)));
 const signFix = async f => (f.s = await sign(id + '|' + f.t + '|' + f.lat + '|' + f.lng), f);
 let doneMsg = {}, n = 0, last = 0, recent = [], watch = null, lock = null, ready = false, delivered = false;
-const sb = createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
-const ch = sb.channel('trip-' + id, { config: { broadcast: { self: false } } });
+// signs in anonymously so the trip channel can be private (only signed-in clients may use it);
+// falls back to a public channel while anonymous sign-in is switched off in the project
+async function tripChannel(createClient, topic) {
+  const sb = createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
+  let priv = false;
+  try { let { data } = await sb.auth.getSession(); if (!data.session) ({ data } = await sb.auth.signInAnonymously());
+    if (data && data.session) { await sb.realtime.setAuth(data.session.access_token); priv = true; } } catch (e) {}
+  return sb.channel(topic, { config: { broadcast: { self: false }, private: priv } });
+}
+const ch = await tripChannel(createClient, 'trip-' + id);
 const send = (event, payload) => ready && ch.send({ type: 'broadcast', event, payload });
 ch.on('broadcast', { event: 'hello' }, () => send('recent', delivered ? { recent: [], ...doneMsg } : { recent }))
   .subscribe(s => { ready = s === 'SUBSCRIBED'; if (ready) { st(watch == null ? 'متصل، اضغط ابدأ البث' : 'يبث مباشرة'); send('recent', { recent }); } else if (s !== 'CLOSED') st('بنعيد الاتصال…'); });

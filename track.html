@@ -37,6 +37,7 @@ html,body{height:100%;background:#0e0f14;font-family:Cairo,system-ui,sans-serif;
 #q{position:absolute;bottom:212px;right:12px;background:#14141acc;color:#fff;border:0;font:600 12px Cairo;padding:6px 12px;border-radius:16px}
 .done-card{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#0009;color:#fff;font-size:24px;font-weight:700;text-align:center}
 .err{position:absolute;top:45%;left:10%;right:10%;background:#fff;border-radius:16px;padding:16px;text-align:center;display:none}
+.embed .top h1,.embed .sheet,.embed .eta{display:none}.embed .chips{top:calc(env(safe-area-inset-top) + 58px)}
 </style>
 </head>
 <body>
@@ -57,6 +58,7 @@ html,body{height:100%;background:#0e0f14;font-family:Cairo,system-ui,sans-serif;
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'; // full URL, no import map, so iOS 15 and up work
 const P = new URLSearchParams(location.search);
+if (P.get('embed')) document.documentElement.classList.add('embed'); // inside a partner app: the app draws its own order sheet and title
 const ORDER = P.get('trip') || P.get('order'), DEMO = !ORDER || P.get('demo') === '1';
 const SPEEDUP = Math.max(1, Math.min(10, +P.get('x') || (DEMO ? 3 : 1)));
 
@@ -102,6 +104,15 @@ async function startDemo() {
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
 const b64u = { enc: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)) };
+// signs in anonymously so the trip channel can be private (only signed-in clients may use it);
+// falls back to a public channel while anonymous sign-in is switched off in the project
+async function tripChannel(createClient, topic) {
+  const sb = createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
+  let priv = false;
+  try { let { data } = await sb.auth.getSession(); if (!data.session) ({ data } = await sb.auth.signInAnonymously());
+    if (data && data.session) { await sb.realtime.setAuth(data.session.access_token); priv = true; } } catch (e) {}
+  return sb.channel(topic, { config: { broadcast: { self: false }, private: priv } });
+}
 async function startLive() { // live feed over Supabase Realtime broadcast: one channel per trip, nothing stored
   // every fix is signed by the driver link's private key; this page only has the public key, so nobody else can fake the rider
   const pk = new URLSearchParams(location.hash.slice(1)).get('p');
@@ -115,8 +126,7 @@ async function startLive() { // live feed over Supabase Realtime broadcast: one 
     for (const f of list) if (await fixOk(f)) addSample({ t: f.t, lat: f.lat, lng: f.lng, acc: f.acc });
     if (m.status === 'delivered' && num(m.t) && typeof m.ss === 'string' && await ok(ORDER + '|delivered|' + m.t, m.ss)) finish(); };
   const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.121.0');
-  const sb = createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
-  const ch = sb.channel('trip-' + ORDER, { config: { broadcast: { self: false } } });
+  const ch = await tripChannel(createClient, 'trip-' + ORDER);
   ch.on('broadcast', { event: 'pos' }, ({ payload }) => take(payload))
     .on('broadcast', { event: 'recent' }, ({ payload }) => take(payload))
     .on('broadcast', { event: 'status' }, ({ payload }) => take(payload))
