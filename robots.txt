@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /driver.html
+Sitemap: https://seyofi.github.io/seyofi-3d-tracking-demo/sitemap.xml

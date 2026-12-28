@@ -26,7 +26,7 @@
 {"@type":"Question","name":"هل هذا فيديو حقيقي من كاميرا المندوب؟","acceptedAnswer":{"@type":"Answer","text":"لا. المشهد يُرسم في جوال العميل من موقع المندوب الحي على خريطة ثلاثية الأبعاد حقيقية، فلا توجد كاميرا ولا بث فيديو، والاستهلاك أقل بكثير."}},
 {"@type":"Question","name":"كيف تُربط الإضافة بتطبيق التوصيل؟","acceptedAnswer":{"@type":"Answer","text":"عن طريق رابط تتبع جاهز أو SDK داخل التطبيق، ويكفي أن يرسل التطبيق موقع المندوب كل ثانيتين إلى خمس ثوانٍ."}},
 {"@type":"Question","name":"هل يُحفظ موقع المندوب؟","acceptedAnswer":{"@type":"Answer","text":"في هذه النسخة التجريبية لا يُحفظ الموقع في أي قاعدة بيانات، ويظهر للعميل أثناء التوصيل فقط ويختفي عند التسليم."}},
-{"@type":"Question","name":"هل تعمل في جدة والرياض؟","acceptedAnswer":{"@type":"Answer","text":"نعم، الخرائط من OpenStreetMap وتغطي مدن السعودية مع مبانٍ ثلاثية الأبعاد، والعرض التجريبي على شوارع حقيقية في جدة."}}]}
+{"@type":"Question","name":"هل تعمل في جدة والرياض؟","acceptedAnswer":{"@type":"Answer","text":"نعم، الخرائط من OpenStreetMap وتغطي شوارع مدن السعودية، والمباني ثلاثية الأبعاد تظهر حيث تتوفر في الخريطة، والعرض التجريبي على شوارع حقيقية في جدة."}}]}
 </script>
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -68,7 +68,7 @@ footer{padding:30px 0 40px;color:#7f828d;font-size:13px;border-top:1px solid #ff
 <div class="wrap hero">
   <div>
     <h1>شاهد طلبك <em>يتحرك إليك</em> على خريطة ثلاثية الأبعاد حقيقية</h1>
-    <p class="lead">إضافة لتطبيقات التوصيل والتاكسي في السعودية: بعد قبول الطلب، يشاهد العميل المندوب أو السائق من خلفه كأنه مشهد من لعبة فيديو، على شوارع ومبانٍ حقيقية في جدة والرياض، من لحظة الانطلاق حتى الوصول. انتظار أقل مللاً، وثقة أكبر في موعد الوصول.</p>
+    <p class="lead">إضافة لتطبيقات التوصيل والتاكسي في السعودية: بعد قبول الطلب، يشاهد العميل المندوب أو السائق من خلفه كأنه مشهد من لعبة فيديو، على شوارع حقيقية في مدن السعودية مثل جدة والرياض، من لحظة الانطلاق حتى الوصول. انتظار أقل مللاً، وثقة أكبر في موعد الوصول.</p>
     <a class="btn y" href="track.html?demo=1">شاهد العرض التجريبي في جدة</a>
     <a class="btn g" href="#trial">جرّب بجوالين</a>
   </div>
@@ -90,8 +90,8 @@ footer{padding:30px 0 40px;color:#7f828d;font-size:13px;border-top:1px solid #ff
   <h2>لماذا تحتاجها تطبيقات التوصيل والتاكسي؟</h2>
   <p class="sub">ميزة واضحة للعميل، ونتيجة قابلة للقياس للشركة.</p>
   <div class="grid">
-    <div class="card"><b>أسئلة «وين طلبي؟» أقل</b><p>العميل يشوف المندوب بنفسه، فتقل اتصالات ورسائل خدمة العملاء أثناء التوصيل.</p></div>
-    <div class="card"><b>ثقة في موعد الوصول</b><p>رؤية الحركة الحقيقية على الشارع أصدق من رقم الدقائق وحده، وتقلل الإلغاء أثناء الانتظار.</p></div>
+    <div class="card"><b>أسئلة «وين طلبي؟» أقل</b><p>العميل يشوف المندوب بنفسه، والمتوقع أن تقل اتصالات ورسائل خدمة العملاء أثناء التوصيل. نقيسها مع كل شريك تجريبي.</p></div>
+    <div class="card"><b>ثقة في موعد الوصول</b><p>رؤية الحركة الحقيقية على الشارع أوضح من رقم الدقائق وحده، وتساعد العميل يصبر بدل ما يلغي.</p></div>
     <div class="card"><b>تجربة يتكلم عنها الناس</b><p>مشهد مختلف يشاركه العملاء، ويميّز التطبيق في سوق التوصيل السعودي المزدحم.</p></div>
   </div>
 </div></section>
@@ -103,7 +103,7 @@ footer{padding:30px 0 40px;color:#7f828d;font-size:13px;border-top:1px solid #ff
   <div class="out" id="out">
     <div class="row"><b>1. افتح في جوال المندوب</b> (الجوال اللي بيتحرك):<br><a id="dl" target="_blank" rel="noopener"></a><br><a class="share" id="dls" target="_blank" rel="noopener">أرسله واتساب</a></div>
     <div class="row"><b>2. افتح في جوال العميل</b>:<br><a id="cl" target="_blank" rel="noopener"></a><br><a class="share" id="cls" target="_blank" rel="noopener">أرسله واتساب</a></div>
-    <small>اسمح للمتصفح بالموقع في جوال المندوب، واضغط «ابدأ البث»، وخلّ الشاشة مفتوحة أثناء الحركة.</small>
+    <small>رابط المندوب فيه مفتاح خاص، فما ترسله للعميل. اسمح للمتصفح بالموقع في جوال المندوب، واضغط «ابدأ البث»، وخلّ الشاشة مفتوحة أثناء الحركة، لأن المتصفح يوقف الموقع لو الشاشة اتقفلت.</small>
   </div>
 </div></section>
 
@@ -112,17 +112,21 @@ footer{padding:30px 0 40px;color:#7f828d;font-size:13px;border-top:1px solid #ff
   <details><summary>هل هذا فيديو حقيقي من كاميرا المندوب؟</summary><p>لا. المشهد يُرسم في جوال العميل من موقع المندوب الحي على خريطة ثلاثية الأبعاد حقيقية، فلا توجد كاميرا ولا بث فيديو، والاستهلاك أقل بكثير.</p></details>
   <details><summary>كيف تُربط الإضافة بتطبيق التوصيل؟</summary><p>عن طريق رابط تتبع جاهز أو SDK داخل التطبيق، ويكفي أن يرسل التطبيق موقع المندوب كل ثانيتين إلى خمس ثوانٍ.</p></details>
   <details><summary>هل يُحفظ موقع المندوب؟</summary><p>في هذه النسخة التجريبية لا يُحفظ الموقع في أي قاعدة بيانات، ويظهر للعميل أثناء التوصيل فقط ويختفي عند التسليم.</p></details>
-  <details><summary>هل تعمل في جدة والرياض؟</summary><p>نعم، الخرائط من OpenStreetMap وتغطي مدن السعودية مع مبانٍ ثلاثية الأبعاد، والعرض التجريبي على شوارع حقيقية في جدة.</p></details>
+  <details><summary>هل تعمل في جدة والرياض؟</summary><p>نعم، الخرائط من OpenStreetMap وتغطي شوارع مدن السعودية، والمباني ثلاثية الأبعاد تظهر حيث تتوفر في الخريطة، والعرض التجريبي على شوارع حقيقية في جدة.</p></details>
 </div></section>
 </main>
 <footer><div class="wrap">نسخة تجريبية من Seyofi · الخرائط © مساهمو OpenStreetMap عبر OpenFreeMap · التصميم في الصورة توضيحي</div></footer>
 <script>
-document.getElementById('new').onclick = () => {
+const b64u = { enc: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)) };
+document.getElementById('new').onclick = async () => {
   const r = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  // a fresh key pair per trip: the driver link holds the private key (it signs every fix), the customer link only the public key
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const priv = b64u.enc(await crypto.subtle.exportKey('pkcs8', kp.privateKey)), pub = b64u.enc(await crypto.subtle.exportKey('raw', kp.publicKey));
   const id = r(12), base = location.href.replace(/[#?].*$/, '').replace(/index\.html$/, '');
-  const dl = base + 'driver.html?trip=' + id, cl = base + 'track.html?trip=' + id;
+  const dl = base + 'driver.html?trip=' + id + '#k=' + priv, cl = base + 'track.html?trip=' + id + '#p=' + pub;
   const set = (a, s, u, t) => { Object.assign(document.getElementById(a), { href: u, textContent: u }); document.getElementById(s).href = 'https://wa.me/?text=' + encodeURIComponent(t + '\n' + u); };
-  set('dl', 'dls', dl, 'رابط المندوب للتجربة:'); set('cl', 'cls', cl, 'تابع الطلب مباشرة 3D:');
+  set('dl', 'dls', dl, 'رابط المندوب للتجربة (لا ترسله للعميل):'); set('cl', 'cls', cl, 'تابع الطلب مباشرة 3D:');
   document.getElementById('out').style.display = 'block';
 };
 </script>

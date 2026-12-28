@@ -102,17 +102,29 @@ async function startDemo() {
 }
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
+const b64u = { enc: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), dec: s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)) };
 async function startLive() { // live feed over Supabase Realtime broadcast: one channel per trip, nothing stored
+  // every fix is signed by the driver link's private key; this page only has the public key, so nobody else can fake the rider
+  const pk = new URLSearchParams(location.hash.slice(1)).get('p');
+  if (!pk) return showErr('رابط التتبع ناقص. أنشئ رحلة جديدة من صفحة التجربة.');
+  let key; try { key = await crypto.subtle.importKey('raw', b64u.dec(pk), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); } catch (e) { return showErr('رابط التتبع غير صالح.'); }
+  const ok = (msg, sig) => { try { return crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, b64u.dec(sig), new TextEncoder().encode(msg)); } catch (e) { return Promise.resolve(false); } };
+  const num = v => typeof v === 'number' && isFinite(v);
+  const fixOk = f => f && num(f.t) && num(f.lat) && num(f.lng) && Math.abs(f.lat) <= 90 && Math.abs(f.lng) <= 180 && typeof f.s === 'string' ? ok(ORDER + '|' + f.t + '|' + f.lat + '|' + f.lng, f.s) : Promise.resolve(false);
+  const take = async m => { if (!m || typeof m !== 'object') return;
+    const list = [...(Array.isArray(m.recent) ? m.recent.slice(-40) : []), ...(m.lat != null ? [m] : [])];
+    for (const f of list) if (await fixOk(f)) addSample({ t: f.t, lat: f.lat, lng: f.lng, acc: f.acc });
+    if (m.status === 'delivered' && num(m.t) && typeof m.ss === 'string' && await ok(ORDER + '|delivered|' + m.t, m.ss)) finish(); };
   const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const sb = createClient(window.SUPABASE_URL, window.SUPABASE_KEY);
   const ch = sb.channel('trip-' + ORDER, { config: { broadcast: { self: false } } });
-  const take = m => { (m.recent || []).forEach(addSample); if (m.lat != null) addSample(m); if (m.status === 'delivered') finish(); };
   ch.on('broadcast', { event: 'pos' }, ({ payload }) => take(payload))
     .on('broadcast', { event: 'recent' }, ({ payload }) => take(payload))
     .on('broadcast', { event: 'status' }, ({ payload }) => take(payload))
     .subscribe(st => { if (st === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'hello', payload: {} });
       if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') document.getElementById('modeT').textContent = 'بنعيد الاتصال…'; });
-  // the customer's own location (if allowed) becomes the destination for distance and ETA
+  setTimeout(() => { if (!samples.length && !delivered) document.getElementById('sub').textContent = 'المندوب لسه ما بدأ البث، أو الرحلة انتهت'; }, 45000);
+  // the customer's own location (if allowed) becomes the destination for distance and ETA; it stays on this phone
   navigator.geolocation?.getCurrentPosition(p => { destPt = [p.coords.longitude, p.coords.latitude]; addDest(); }, () => {}, { enableHighAccuracy: false, timeout: 15000 });
 }
 function showErr(t) { const e = document.getElementById('err'); e.textContent = t; e.style.display = 'block'; }
